@@ -1,0 +1,8 @@
+# 运行配置
+adb_serial: null          # 多设备时填写，如 "emulator-5554"
+layout: config/layout.example.yaml
+templates: assets/templates
+loop_interval: 0.55
+dry_run: true             # 先 dry-run 验证决策；实机改 false
+save_debug_dir: null      # 例如 assets/samples/debug
+# mock_hand: "1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 1p 1s 1s"  # 无设备时测决策
