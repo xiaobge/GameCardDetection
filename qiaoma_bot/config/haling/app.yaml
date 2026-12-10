@@ -30,6 +30,7 @@ button_labels:
 layouts:
   "1920x1080": config/haling/layout_1920x1080.yaml
   "2400x1080": config/haling/layout_2400x1080.yaml
+  "2616x1212": config/haling/layout_2616x1212.yaml
   "1080x1920": config/haling/layout_1080x1920.yaml
   "1080x2400": config/haling/layout_1080x2400.yaml
 default_layout: config/haling/layout_1920x1080.yaml

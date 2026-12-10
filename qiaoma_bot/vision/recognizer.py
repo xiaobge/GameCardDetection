@@ -64,21 +64,20 @@ class TemplateBank:
             return None, 0.0
         best_code = None
         best_score = -1.0
+        second_score = -1.0
         h, w = crop.shape[:2]
         for code, tmpl in self.templates.items():
-            th, tw = tmpl.shape[:2]
-            if th > h or tw > w:
-                scaled = cv2.resize(tmpl, (w, h))
-            else:
-                scaled = tmpl
-                # 居中放置比较：把 crop resize 到模板大小更稳
-                scaled = cv2.resize(tmpl, (w, h))
+            scaled = cv2.resize(tmpl, (w, h))
             res = cv2.matchTemplate(crop, scaled, cv2.TM_CCOEFF_NORMED)
             score = float(res.max())
             if score > best_score:
+                second_score = best_score
                 best_score = score
                 best_code = code
-        if best_code is None or best_score < threshold:
+            elif score > second_score:
+                second_score = score
+        # 万子笔画相近时，分差太小就宁可不认，避免把八万认成二万
+        if best_code is None or best_score < threshold or best_score - second_score < 0.08:
             return None, best_score
         try:
             return Tile(best_code), best_score
@@ -95,21 +94,43 @@ def _crop(img: np.ndarray, rect: Rect) -> np.ndarray:
 
 
 def _button_score(img: np.ndarray, roi: Optional[Rect]) -> float:
-    """粗略：ROI 内非背景像素占比 / 饱和度，用于判断按钮是否弹出。"""
+    """按钮是否弹出。
+
+    牌桌本身是高饱和绿色，不能用整体饱和度，否则空桌也会被当成有按钮。
+    只统计非绿色的高饱和像素（胡/杠等暖色按钮，或蓝紫色按钮）。
+    """
     if roi is None:
         return 0.0
     crop = _crop(img, roi)
     if crop.size == 0:
         return 0.0
     hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
-    sat = hsv[:, :, 1].mean() / 255.0
-    return float(sat)
+    hue = hsv[:, :, 0]
+    sat = hsv[:, :, 1]
+    val = hsv[:, :, 2]
+    green_table = (hue >= 35) & (hue <= 95)
+    colorful = (sat > 70) & (val > 70) & (~green_table)
+    return float(colorful.mean())
 
 
 class ScreenParser:
     def __init__(self, layout: ScreenLayout, template_dir: str | Path) -> None:
         self.layout = layout
         self.bank = TemplateBank(Path(template_dir))
+
+    def _match_slot(self, image: np.ndarray, rect: Rect) -> Tuple[Optional[Tile], float]:
+        """匹配一个牌位。选中的牌会抬起，失败时再向上试一次。"""
+        threshold = self.layout.template_threshold
+        tile, score = self.bank.match(_crop(image, rect), threshold)
+        if tile is not None:
+            return tile, score
+        x, y, w, h = rect
+        for dy in (-70, -36):
+            lifted = (x, y + dy, w, h)
+            tile2, score2 = self.bank.match(_crop(image, lifted), threshold)
+            if tile2 is not None and score2 >= score:
+                return tile2, score2
+        return tile, score
 
     def parse(self, image: np.ndarray) -> ParseResult:
         H, W = image.shape[:2]
@@ -118,8 +139,7 @@ class ScreenParser:
         scores: List[float] = []
         for i in range(self.layout.hand_slots):
             rect = self.layout.slot_rect(i)
-            crop = _crop(image, rect)
-            tile, score = self.bank.match(crop, self.layout.template_threshold)
+            tile, score = self._match_slot(image, rect)
             slots.append(tile)
             scores.append(score)
 
@@ -155,14 +175,26 @@ class ScreenParser:
                 roi = (bx - 60, by - 40, 120, 80)
             raw[name] = _button_score(image, roi)
 
-        thr = 0.18
+        # 手牌上的火光会让整排 ROI 一起发亮，阈值抬高，并在同时点亮过多时视为光效
+        thr = 0.42
+        flags = {
+            "hu": raw.get("hu", 0) > thr,
+            "qiao": raw.get("qiao", 0) > thr,
+            "gang": raw.get("gang", 0) > thr,
+            "peng": raw.get("peng", 0) > thr,
+            "chi": raw.get("chi", 0) > thr,
+            "guo": raw.get("guo", 0) > thr,
+        }
+        if sum(flags.values()) >= 4:
+            logger.info("多个按钮区域同时发亮，视为桌面光效")
+            flags = {k: False for k in flags}
         return VisibleButtons(
-            hu=raw.get("hu", 0) > thr,
-            qiao=raw.get("qiao", 0) > thr,
-            gang=raw.get("gang", 0) > thr,
-            peng=raw.get("peng", 0) > thr,
-            chi=raw.get("chi", 0) > thr,
-            guo=raw.get("guo", 0) > thr,
+            hu=flags["hu"],
+            qiao=flags["qiao"],
+            gang=flags["gang"],
+            peng=flags["peng"],
+            chi=flags["chi"],
+            guo=flags["guo"],
             raw=raw,
         )
 

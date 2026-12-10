@@ -120,7 +120,22 @@ class QiaoMaPolicy:
             if hand.knocked:
                 return Action(ActionType.GUO, reason="已敲，不吃碰")
 
-        # 5) 出牌 / 敲
+        # 5) 出牌 / 敲。只在认全 14 张时打出。
+        # 漏认几张时张数会落成 11、8 等，不能当成已经吃碰后的出牌回合。
+        # 花牌还在手里时是补花，游戏会自动换牌，这时打出会打错。
+        if any(t.is_flower for t in hand.concealed):
+            return Action(ActionType.WAIT, reason="手里有花牌，等补花")
+        n_concealed = hand.total_concealed()
+        if n_concealed != 14:
+            if btn.qiao and is_ready(hand) and n_concealed in (1, 4, 7, 10, 13):
+                waits_now = waiting_tiles(hand)
+                if len(waits_now) >= ctx.min_waits_to_knock:
+                    return Action(ActionType.QIAO, reason=f"听 {len(waits_now)} 口，敲")
+            return Action(
+                ActionType.WAIT,
+                reason=f"手牌 {n_concealed} 张，未轮到出牌",
+            )
+
         discards = legal_discards(hand)
         if not discards:
             if btn.qiao and is_ready(hand):
@@ -128,13 +143,6 @@ class QiaoMaPolicy:
             return Action(ActionType.WAIT, reason="无可出牌，等待")
 
         best_tile, waits = self._best_discard(hand, discards)
-        # 若打出后听牌且有敲按钮 → 先出再敲（由主循环两步）；这里出牌
-        if btn.qiao and is_ready(hand) and hand.total_concealed() in (1, 4, 7, 10, 13):
-            # 当前已是 13 型听牌待敲（无进张）
-            waits_now = waiting_tiles(hand)
-            if len(waits_now) >= ctx.min_waits_to_knock:
-                return Action(ActionType.QIAO, reason=f"听 {len(waits_now)} 口，敲")
-
         return Action(
             ActionType.DISCARD,
             tile=best_tile,

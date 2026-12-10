@@ -92,6 +92,9 @@ class QiaoMaBot:
                 return Action(ActionType.WAIT, reason="前台非目标 App")
 
         parsed = self._capture_and_parse()
+        if not self.cfg.mock_hand and not parsed.hand:
+            logger.info("未识别到手牌，忽略按钮并等待")
+            return Action(ActionType.WAIT, reason="未识别到手牌")
         self._sync_hand(parsed)
         ctx = DecisionContext(
             hand=self.hand,
@@ -174,8 +177,11 @@ class QiaoMaBot:
             self.hand.concealed = list(parsed.hand)
             self.hand.sort_concealed()
         if parsed.drawn is not None:
-            codes = [t.code for t in self.hand.concealed]
-            if parsed.drawn.code not in codes:
+            # 第 14 张已经在手牌槽里，不要再按牌码追加，否则孤张会被算成两张。
+            in_slots = any(
+                t is not None and t.code == parsed.drawn.code for t in parsed.hand_slot_tiles
+            )
+            if not in_slots:
                 self.hand.concealed.append(parsed.drawn)
                 self.hand.sort_concealed()
             self.hand.last_draw = parsed.drawn
