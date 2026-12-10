@@ -1,56 +1,47 @@
-# 上海敲麻 · ADB 全自动
+# 哈灵麻将 · 上海敲麻 ADB 全自动
 
-通过 ADB 截取手机屏幕，识别手牌与操作按钮，按**上海敲麻**规则自动吃碰杠敲胡与出牌。
+对准 **哈灵麻将**（安卓 `com.boxiang.friend.shmj`）的上海敲麻：ADB 截屏识别手牌/按钮，自动吃碰杠敲胡与出牌。
 
-## 规则口径（默认）
+详细步骤见 [`docs/haling.md`](docs/haling.md)。
 
-- 144 张；**中发白 + 春夏秋冬梅兰竹菊共 20 花**，摸到即补，花不能打
-- 东南西北当普通牌，可碰可杠
-- **听牌后必须「敲」才能胡**；敲后锁牌，漏胡锁死
-- 点炮至少 1 花，自摸不限花
-- 计分：`(1+花)×2^番`，普通牌封顶 1 勒＝20 分；清一色等大牌按勒子
+## 规则口径（哈灵敲麻）
 
-各地桌规略有出入，逻辑集中在 `qiaoma_bot/game/rules.py`，可按你的 App 再调。
+- 144 张；**中发白算花**（与 8 张花牌共 20 花）
+- **听后须敲才能胡**；哈灵桌规：**有和必和、有铳必抓**
+- 点炮至少 1 花；计分按花/番/勒子（见 `qiaoma_bot/game/rules.py`）
 
 ## 架构
 
 ```
-截图(ADB) → 屏幕解析(ROI+模板) → 手牌/按钮状态
-      → 敲麻规则校验 → 决策策略 → ADB 点击
+ADB 截图 → 哈灵布局 ROI + 模板 → 手牌/按钮
+        → 敲麻规则 → 决策 → ADB 点击
 ```
 
 | 模块 | 作用 |
 |------|------|
-| `adb/` | screencap / tap / swipe |
-| `vision/` | 布局 YAML、按钮检测、牌面模板匹配 |
-| `game/` | 牌编码、听胡判定、敲麻规则与计分 |
-| `agent/` | 全自动决策（胡>杠>碰/吃>出牌>敲） |
-| `bot.py` | 主循环 |
+| `config/haling/` | 包名、多分辨率相对坐标布局 |
+| `adb/` | screencap / tap；前台包名检测 |
+| `vision/` | 相对坐标、自动缩放、模板匹配 |
+| `game/` | 听胡/敲/花数勒子 |
+| `agent/` | 胡优先（必胡）> 杠 > 碰吃 > 弃牌 > 敲 |
 
-## 快速开始
+## 快速开始（哈灵）
 
 ```bash
 pip install -r requirements.txt
-
-# 1) 连接手机，打开麻将 App 对局页
 adb devices
+adb shell pm path com.boxiang.friend.shmj
 
-# 2) 截一张图，标定 layout
+# 进入敲麻对局后探测
+python -m qiaoma_bot.tools.detect_haling
 python -m qiaoma_bot.tools.capture_screen
-# 编辑 qiaoma_bot/config/layout.example.yaml
-#   → 复制为 layout.yaml，并在 bot.yaml 里指向它
 
-# 3) 从截图裁切牌面模板到 assets/templates/（文件名=牌码，如 1m.png、5z.png）
-python -m qiaoma_bot.tools.capture_templates --image qiaoma_bot/assets/samples/xxx.png
-
-# 4) 先 dry-run 看决策日志
+# 微调 config/haling/layout_*.yaml，采集模板到 assets/templates/haling/
 python -m qiaoma_bot --dry-run
-
-# 5) 实机点击
 python -m qiaoma_bot --live
 ```
 
-无设备时可用模拟手牌测决策：
+无设备测决策：
 
 ```bash
 python -m qiaoma_bot --once --mock-hand "1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 1p 1p 2s 4z"
@@ -65,23 +56,14 @@ python -m qiaoma_bot --once --mock-hand "1m 2m 3m 4m 5m 6m 7m 8m 9m 1p 1p 1p 2s 
 | 中发白（花） | `5z` `6z` `7z` |
 | 花牌 | `1f`-`8f` 春夏秋冬梅兰竹菊 |
 
-## 标定要点
-
-1. `width`/`height` 必须与 `adb exec-out screencap` 分辨率一致  
-2. `hand_region` / `hand_slots` 对齐自己的手牌栏  
-3. `buttons` 填胡/敲/杠/碰/吃/过的中心坐标  
-4. 模板图尽量裁成单张牌、去掉背景；阈值 `template_threshold` 可调  
-
-识别不准时：把 `save_debug_dir` 打开，对照裁切槽位是否偏移。
-
 ## 测试
 
 ```bash
-pytest -q
+python3 -m pytest -q
 ```
 
 ## 注意
 
-- 仅供学习与个人技术验证；请遵守目标 App 用户协议与当地法规  
-- 模板匹配依赖你的具体皮肤/分辨率，换机或换皮肤需重新标定  
-- 副露、牌河、他人出牌识别仍可增强；当前优先保证「自己的手牌 + 按钮」闭环
+- 仅供学习与个人技术验证；请遵守哈灵用户协议
+- 布局 YAML 是经验初值，**必须按你的机型截图标定**
+- iOS 无系统 ADB；请用安卓真机/模拟器

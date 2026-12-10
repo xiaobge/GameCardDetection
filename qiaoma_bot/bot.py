@@ -6,13 +6,18 @@ import logging
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Optional
+from typing import Optional
 
 from .adb.client import AdbClient
 from .agent.policy import Action, ActionType, DecisionContext, QiaoMaPolicy
 from .game.hand import HandState
 from .game.tiles import Tile, parse_tiles
-from .vision.layout import ScreenLayout, load_layout
+from .vision.layout import (
+    ScreenLayout,
+    load_haling_app,
+    load_layout,
+    pick_haling_layout,
+)
 from .vision.recognizer import ParseResult, ScreenParser, VisibleButtons
 
 logger = logging.getLogger(__name__)
@@ -25,25 +30,42 @@ class BotConfig:
     serial: Optional[str] = None
     loop_interval: float = 0.55
     dry_run: bool = False
-    mock_hand: Optional[str] = None  # 调试用手牌编码
+    mock_hand: Optional[str] = None
     save_debug_dir: Optional[Path] = None
+    # 哈灵
+    app_config_path: Optional[Path] = None
+    require_foreground: bool = True
+    package: Optional[str] = None
+    auto_pick_layout: bool = True
+    must_hu_after_knock: bool = True
+    discard_mode: str = "double_tap"
 
 
 class QiaoMaBot:
     def __init__(self, cfg: BotConfig) -> None:
         self.cfg = cfg
+        self.root = Path(__file__).resolve().parent
+        self.app_cfg = (
+            load_haling_app(cfg.app_config_path) if cfg.app_config_path else {}
+        )
+        self.package = cfg.package or self.app_cfg.get("package")
         self.layout: ScreenLayout = load_layout(cfg.layout_path)
         self.adb = AdbClient(serial=cfg.serial)
         self.parser = ScreenParser(self.layout, cfg.template_dir)
-        self.policy = QiaoMaPolicy()
+        self.policy = QiaoMaPolicy(
+            must_hu_after_knock=cfg.must_hu_after_knock
+            or bool((self.app_cfg.get("qiaoma") or {}).get("must_hu_after_knock", True))
+        )
         self.hand = HandState()
         self.knocked_ui = False
+        self._layout_ready = False
 
     def run_forever(self) -> None:
         logger.info(
-            "启动敲麻全自动循环 dry_run=%s serial=%s",
+            "启动哈灵敲麻循环 dry_run=%s package=%s layout=%s",
             self.cfg.dry_run,
-            self.cfg.serial,
+            self.package,
+            self.cfg.layout_path.name,
         )
         if not self.cfg.dry_run and not self.cfg.mock_hand:
             self.adb.ensure_device()
@@ -58,6 +80,17 @@ class QiaoMaBot:
             time.sleep(self.cfg.loop_interval)
 
     def step(self) -> Action:
+        if (
+            self.cfg.require_foreground
+            and self.package
+            and not self.cfg.mock_hand
+            and not self.cfg.dry_run
+        ):
+            fg = self.adb.foreground_package()
+            if fg and fg != self.package:
+                logger.warning("前台不是哈灵(%s)，当前=%s，跳过", self.package, fg)
+                return Action(ActionType.WAIT, reason="前台非目标 App")
+
         parsed = self._capture_and_parse()
         self._sync_hand(parsed)
         ctx = DecisionContext(
@@ -76,7 +109,6 @@ class QiaoMaBot:
             action.reason,
         )
         self._execute(action, parsed)
-        # 出牌后若可敲，补一次敲
         if action.type == ActionType.DISCARD and not self.cfg.dry_run:
             time.sleep(0.35)
             parsed2 = self._capture_and_parse()
@@ -87,6 +119,30 @@ class QiaoMaBot:
                     parsed2,
                 )
         return action
+
+    def _ensure_layout_for_image(self, w: int, h: int) -> None:
+        if self._layout_ready and (w, h) == (self.layout.width, self.layout.height):
+            return
+
+        if self.cfg.auto_pick_layout and self.app_cfg:
+            layout_path = pick_haling_layout(self.app_cfg, w, h, self.root)
+            if layout_path.exists():
+                self.layout = load_layout(layout_path)
+                self.cfg.layout_path = layout_path
+                logger.info("按分辨率选用布局: %s (%sx%s)", layout_path.name, w, h)
+
+        if (w, h) != (self.layout.width, self.layout.height):
+            logger.info(
+                "将布局从 %sx%s 缩放到截图 %sx%s",
+                self.layout.width,
+                self.layout.height,
+                w,
+                h,
+            )
+            self.layout = self.layout.scaled_to(w, h)
+
+        self.parser = ScreenParser(self.layout, self.cfg.template_dir)
+        self._layout_ready = True
 
     def _capture_and_parse(self) -> ParseResult:
         if self.cfg.mock_hand:
@@ -100,6 +156,9 @@ class QiaoMaBot:
             )
 
         img = self.adb.screencap_bgr()
+        h, w = img.shape[:2]
+        self._ensure_layout_for_image(w, h)
+
         if self.cfg.save_debug_dir:
             self.cfg.save_debug_dir.mkdir(parents=True, exist_ok=True)
             ts = int(time.time() * 1000)
@@ -108,27 +167,15 @@ class QiaoMaBot:
 
             cv2.imwrite(str(path), img)
 
-        parsed = self.parser.parse(img)
-        if parsed.image_size != (0, 0):
-            w, h = parsed.image_size
-            if (w, h) != (self.layout.width, self.layout.height):
-                logger.warning(
-                    "截图分辨率 %sx%s 与布局配置 %sx%s 不一致，请重新标定",
-                    w,
-                    h,
-                    self.layout.width,
-                    self.layout.height,
-                )
-        return parsed
+        return self.parser.parse(img)
 
     def _sync_hand(self, parsed: ParseResult) -> None:
         if parsed.hand:
             self.hand.concealed = list(parsed.hand)
             self.hand.sort_concealed()
         if parsed.drawn is not None:
-            # 若摸牌不在 hand 列表里则补上
             codes = [t.code for t in self.hand.concealed]
-            if parsed.drawn.code not in codes or codes.count(parsed.drawn.code) == 0:
+            if parsed.drawn.code not in codes:
                 self.hand.concealed.append(parsed.drawn)
                 self.hand.sort_concealed()
             self.hand.last_draw = parsed.drawn
@@ -147,17 +194,18 @@ class QiaoMaBot:
                 return
             idx = self._find_slot_index(parsed, action.tile)
             if idx is None:
-                # 退化为按手牌区域估算
-                idx = min(
-                    self.hand.concealed.index(action.tile)
-                    if action.tile in self.hand.concealed
-                    else 0,
-                    self.layout.hand_slots - 1,
-                )
+                try:
+                    idx = self.hand.concealed.index(action.tile)
+                except ValueError:
+                    idx = 0
+                idx = min(idx, self.layout.hand_slots - 1)
             pt = self.layout.slot_center(idx)
-            # 许多 App 需要点一次选中再点打出；这里双击同位置
+            mode = self.cfg.discard_mode or (
+                (self.app_cfg.get("discard") or {}).get("mode") or "double_tap"
+            )
             self.adb.tap_point(pt)
-            self.adb.tap_point(pt)
+            if mode == "double_tap":
+                self.adb.tap_point(pt)
             try:
                 self.hand.remove_tile(action.tile)
             except ValueError:
@@ -187,7 +235,6 @@ class QiaoMaBot:
             logger.info("已点击胡牌")
 
     def _find_slot_index(self, parsed: ParseResult, tile: Tile) -> Optional[int]:
-        # 从右往左找（刚摸的常在右侧）
         for i in range(len(parsed.hand_slot_tiles) - 1, -1, -1):
             t = parsed.hand_slot_tiles[i]
             if t is not None and t.code == tile.code:

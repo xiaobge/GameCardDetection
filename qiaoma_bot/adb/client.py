@@ -127,3 +127,55 @@ class AdbClient:
 
     def tap_point(self, point: Tuple[int, int], delay: Optional[float] = None) -> None:
         self.tap(point[0], point[1], delay=delay)
+
+    def foreground_package(self) -> str:
+        """当前前台 App 包名。"""
+        self.ensure_device()
+        # 优先 dumpsys activity activities
+        out = self.run(
+            "shell",
+            "dumpsys",
+            "activity",
+            "activities",
+            check=False,
+            timeout=15,
+        ).decode("utf-8", errors="replace")
+        for marker in ("mResumedActivity", "topResumedActivity", "mFocusedActivity"):
+            for line in out.splitlines():
+                if marker in line and "u0" in line:
+                    # 形如: ... u0 com.pkg/com.pkg.MainActivity
+                    parts = line.split()
+                    for p in parts:
+                        if "/" in p and "." in p:
+                            return p.split("/")[0]
+        # 退化：dumpsys window
+        out2 = self.run(
+            "shell",
+            "dumpsys",
+            "window",
+            "windows",
+            check=False,
+            timeout=15,
+        ).decode("utf-8", errors="replace")
+        for line in out2.splitlines():
+            if "mCurrentFocus" in line or "mFocusedApp" in line:
+                for token in line.replace("}", " ").split():
+                    if "/" in token and "." in token:
+                        return token.split("/")[0]
+        return ""
+
+    def wm_size(self) -> Tuple[int, int]:
+        """物理/覆盖后的屏幕尺寸。"""
+        self.ensure_device()
+        out = self.run("shell", "wm", "size", check=True).decode()
+        # Physical size: 1080x2400  /  Override size: ...
+        size_line = None
+        for line in out.splitlines():
+            if "Override size" in line and ":" in line:
+                size_line = line.split(":")[-1].strip()
+            elif size_line is None and "Physical size" in line:
+                size_line = line.split(":")[-1].strip()
+        if not size_line or "x" not in size_line:
+            raise AdbError(f"无法解析 wm size: {out}")
+        w, h = size_line.lower().split("x")
+        return int(w), int(h)

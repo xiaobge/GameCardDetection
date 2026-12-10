@@ -56,15 +56,20 @@ class DecisionContext:
 class QiaoMaPolicy:
     """规则优先的自动打牌策略。"""
 
+    def __init__(self, must_hu_after_knock: bool = True) -> None:
+        # 哈灵敲麻：听后有和必和、有铳必抓
+        self.must_hu_after_knock = must_hu_after_knock
+
     def decide(self, ctx: DecisionContext) -> Action:
         hand = ctx.hand
         btn = ctx.buttons
 
-        # 1) 能胡必胡（敲麻漏胡会锁）
+        # 1) 能胡必胡（敲麻漏胡会锁；哈灵听后必胡）
         if btn.hu:
             if hand.knocked and not hand.hu_locked:
-                return Action(ActionType.HU, reason="按钮可胡且已敲")
-            # 有些 UI 未敲也显示胡；仍点胡让游戏校验
+                return Action(ActionType.HU, reason="已敲可胡（必胡）")
+            if self.must_hu_after_knock:
+                return Action(ActionType.HU, reason="检测到胡按钮（哈灵优先点胡）")
             return Action(ActionType.HU, reason="检测到胡按钮")
 
         # 2) 杠
