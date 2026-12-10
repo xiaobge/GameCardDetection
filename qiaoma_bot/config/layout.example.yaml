@@ -1,0 +1,39 @@
+# 按你的手机分辨率与麻将 App 布局修改。
+# 建议流程：
+# 1. python -m qiaoma_bot.tools.capture_screen
+# 2. 用看图软件量出手牌区、按钮中心点，填到本文件
+# 3. 复制为 layout.yaml 后启动 bot
+
+width: 1080
+height: 1920
+
+# 手牌区域 (x, y, w, h)
+hand_region: [30, 1620, 1020, 240]
+hand_slots: 14
+tile_crop_size: [72, 108]
+
+# 可选：显式每个槽位中心；留空则按 hand_region 均分
+hand_slot_centers: []
+
+# 刚摸进的牌（若与手牌分离）
+# drawn_tile_center: [980, 1740]
+
+# 操作按钮中心点
+buttons:
+  hu: [900, 1200]
+  qiao: [740, 1200]
+  gang: [580, 1200]
+  peng: [420, 1200]
+  chi: [260, 1200]
+  guo: [100, 1200]
+
+# 按钮检测 ROI (x,y,w,h)，可选；不填则用按钮坐标附近小窗
+button_rois:
+  hu: [840, 1160, 120, 80]
+  qiao: [680, 1160, 120, 80]
+  gang: [520, 1160, 120, 80]
+  peng: [360, 1160, 120, 80]
+  chi: [200, 1160, 120, 80]
+  guo: [40, 1160, 120, 80]
+
+template_threshold: 0.72

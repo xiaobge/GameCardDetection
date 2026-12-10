@@ -1,0 +1,30 @@
+# 哈灵麻将 · 竖屏 1080×1920（若对局被锁竖屏时用；多数机型对局是横屏）
+app: haling
+width: 1080
+height: 1920
+coord_mode: relative
+
+hand_region: [0.03, 0.84, 0.94, 0.13]
+hand_slots: 14
+tile_crop_size: [0.065, 0.10]
+drawn_tile_center: [0.92, 0.90]
+
+buttons:
+  guo:  [0.12, 0.72]
+  chi:  [0.28, 0.72]
+  peng: [0.44, 0.72]
+  gang: [0.60, 0.72]
+  qiao: [0.76, 0.72]
+  hu:   [0.90, 0.72]
+
+button_rois:
+  guo:  [0.05, 0.68, 0.14, 0.08]
+  chi:  [0.21, 0.68, 0.14, 0.08]
+  peng: [0.37, 0.68, 0.14, 0.08]
+  gang: [0.53, 0.68, 0.14, 0.08]
+  qiao: [0.69, 0.68, 0.14, 0.08]
+  hu:   [0.83, 0.68, 0.14, 0.08]
+
+flower_region: [0.02, 0.78, 0.30, 0.05]
+meld_region:   [0.02, 0.72, 0.40, 0.06]
+template_threshold: 0.70

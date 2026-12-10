@@ -1,0 +1,30 @@
+# 哈灵麻将 · 竖屏 1080×2400
+app: haling
+width: 1080
+height: 2400
+coord_mode: relative
+
+hand_region: [0.03, 0.86, 0.94, 0.11]
+hand_slots: 14
+tile_crop_size: [0.065, 0.09]
+drawn_tile_center: [0.92, 0.91]
+
+buttons:
+  guo:  [0.12, 0.76]
+  chi:  [0.28, 0.76]
+  peng: [0.44, 0.76]
+  gang: [0.60, 0.76]
+  qiao: [0.76, 0.76]
+  hu:   [0.90, 0.76]
+
+button_rois:
+  guo:  [0.05, 0.72, 0.14, 0.07]
+  chi:  [0.21, 0.72, 0.14, 0.07]
+  peng: [0.37, 0.72, 0.14, 0.07]
+  gang: [0.53, 0.72, 0.14, 0.07]
+  qiao: [0.69, 0.72, 0.14, 0.07]
+  hu:   [0.83, 0.72, 0.14, 0.07]
+
+flower_region: [0.02, 0.80, 0.30, 0.04]
+meld_region:   [0.02, 0.75, 0.40, 0.05]
+template_threshold: 0.70

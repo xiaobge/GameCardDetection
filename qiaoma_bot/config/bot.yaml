@@ -1,0 +1,16 @@
+# 默认对准：哈灵麻将 · 上海敲麻
+target: haling
+package: com.boxiang.friend.shmj
+app_config: config/haling/app.yaml
+layout: config/haling/layout_1920x1080.yaml
+auto_pick_layout: true
+require_foreground: true
+
+adb_serial: null
+templates: assets/templates/haling
+loop_interval: 0.45
+dry_run: true
+save_debug_dir: null
+
+discard:
+  mode: double_tap

@@ -1,0 +1,36 @@
+# 哈灵麻将（安卓）应用配置
+name: 哈灵麻将
+package: com.boxiang.friend.shmj
+# 对局页多为横屏；竖屏仅大厅常见
+orientation: landscape
+ruleset: shanghai_qiaoma
+
+# 哈灵敲麻桌规要点（与决策对齐）
+qiaoma:
+  flowers_include_zhong_fa_bai: true
+  must_knock_before_hu: true
+  must_hu_after_knock: true   # 听后有和必和、有铳必抓
+  ron_requires_flower: true
+
+# 出牌手势：点选手牌 → 再点一次打出（或点「出牌」）
+discard:
+  mode: double_tap          # double_tap | select_then_confirm
+  confirm_button: null      # 若 mode=select_then_confirm，填按钮名
+
+# 操作按钮中文（OCR/模板可用）
+button_labels:
+  hu: ["胡", "和"]
+  qiao: ["敲", "听"]
+  gang: ["杠"]
+  peng: ["碰"]
+  chi: ["吃"]
+  guo: ["过", "不要"]
+
+# 默认布局（按设备分辨率选）
+layouts:
+  "1920x1080": config/haling/layout_1920x1080.yaml
+  "2400x1080": config/haling/layout_2400x1080.yaml
+  "2616x1212": config/haling/layout_2616x1212.yaml
+  "1080x1920": config/haling/layout_1080x1920.yaml
+  "1080x2400": config/haling/layout_1080x2400.yaml
+default_layout: config/haling/layout_1920x1080.yaml
